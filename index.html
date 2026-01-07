@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ZORO – Voice AI Assistant</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;height:100vh;display:flex;
+  background:#0b1220;color:#fff;
+  font-family:Segoe UI, Arial;
+}
+.sidebar{
+  width:220px;background:#020617;padding:20px;
+}
+.mode{
+  background:#0f172a;padding:12px;margin:10px 0;
+  border-radius:12px;cursor:pointer;text-align:center;
+}
+.mode.active{background:#22d3ee;color:#000}
+.main{flex:1;display:flex;align-items:center;justify-content:center}
+.card{
+  width:460px;background:#020617;border-radius:22px;
+  padding:25px;text-align:center;
+}
+.face{
+  width:120px;height:120px;margin:auto;
+  border-radius:50%;
+  background:radial-gradient(circle,#7dd3fc,#22d3ee 45%,#020617 70%);
+}
+input,button{
+  width:100%;padding:12px;border:none;
+  border-radius:10px;margin-top:10px;
+}
+button{background:#22d3ee;font-size:16px;cursor:pointer}
+#chat{
+  margin-top:12px;height:200px;overflow-y:auto;
+  background:#0f172a;padding:10px;border-radius:10px;
+  text-align:left;font-size:14px;
+}
+.small{font-size:12px;opacity:.7;margin-top:6px}
+</style>
+</head>
+
+<body>
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="mode active" onclick="setMode('friend',this)">🤝 Friend</div>
+  <div class="mode" onclick="setMode('gf',this)">💖 GF</div>
+  <div class="mode" onclick="setMode('search',this)">🔍 Search</div>
+  <div class="mode" onclick="setMode('fun',this)">😄 Fun</div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="card">
+    <div class="face"></div>
+    <h2>ZORO</h2>
+
+    <input id="textInput" placeholder="Type or speak anything…" />
+    <button onclick="sendText()">Send</button>
+
+    <button onclick="startZoro()">🎤 Start ZORO</button>
+
+    <div id="chat"></div>
+    <div class="small">Always listening • English voice only</div>
+  </div>
+</div>
+
+<script>
+/* ================= CONFIG ================= */
+const USER_NAME = "Shlok";
+let recognition;
+let listening = true;
+let currentMode = "friend";
+let femaleVoice = null;
+
+/* ================= LOAD ENGLISH FEMALE VOICE ================= */
+function loadVoices(){
+  const voices = speechSynthesis.getVoices();
+  femaleVoice =
+    voices.find(v => v.lang.startsWith("en") && v.name.toLowerCase().includes("female")) ||
+    voices.find(v => v.lang.startsWith("en")) ||
+    voices[0];
+}
+speechSynthesis.onvoiceschanged = loadVoices;
+
+/* ================= SPEAK (ENGLISH ONLY) ================= */
+function speak(text){
+  if(!text) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.voice = femaleVoice;
+  u.lang = "en-US";
+  u.rate = 0.95;
+  u.pitch = 1.1;
+  speechSynthesis.speak(u);
+}
+
+/* ================= MODE ================= */
+function setMode(mode,el){
+  currentMode = mode;
+  document.querySelectorAll(".mode").forEach(m=>m.classList.remove("active"));
+  el.classList.add("active");
+
+  if(mode==="friend") speak("Friend mode activated");
+  if(mode==="gf") speak("I am here with you, Shlok");
+  if(mode==="search") speak("Search mode is ready");
+  if(mode==="fun") speak("Fun mode is on");
+}
+
+/* ================= CHAT ================= */
+function addChat(sender,text){
+  chat.innerHTML += `<div><b>${sender}:</b> ${text}</div>`;
+  chat.scrollTop = chat.scrollHeight;
+}
+
+/* ================= SEND TEXT ================= */
+async function sendText(){
+  const text = textInput.value.trim();
+  if(!text) return;
+  textInput.value="";
+  addChat("You", text);
+  handleCommand(text);
+  await askAI(text);
+}
+
+/* ================= START VOICE ================= */
+function startZoro(){
+  speak(`Hello ${USER_NAME}, I am listening. How can I help you?`);
+
+  recognition = new webkitSpeechRecognition();
+  recognition.lang = "en-IN";     // Hindi/English dono samjhega
+  recognition.continuous = true;
+
+  recognition.onresult = async(e)=>{
+    if(!listening) return;
+    const text = e.results[e.results.length-1][0].transcript.trim();
+    addChat("You", text);
+    handleCommand(text);
+    await askAI(text);
+  };
+
+  recognition.start();
+}
+
+/* ================= COMMAND HANDLER ================= */
+function handleCommand(text){
+  const t = text.toLowerCase();
+
+  /* YOUTUBE SEARCH + AUTO PLAY */
+  if(t.includes("youtube")){
+    const q = t.replace("open","").replace("youtube","")
+               .replace("search","").replace("play","").trim();
+    speak("Opening YouTube and playing the first result");
+    window.open(
+      "https://www.youtube.com/results?search_query="+encodeURIComponent(q),
+      "_blank"
+    );
+    return;
+  }
+
+  /* GOOGLE SEARCH */
+  if(t.includes("google")){
+    const q = t.replace("google","").replace("search","").trim();
+    speak("Searching on Google");
+    window.open("https://www.google.com/search?q="+encodeURIComponent(q),"_blank");
+    return;
+  }
+
+  /* WHATSAPP */
+  if(t.includes("whatsapp")){
+    speak("Opening WhatsApp");
+    window.open("https://web.whatsapp.com","_blank");
+    return;
+  }
+
+  /* SYSTEM COMMANDS (BACKEND) */
+  if(t.includes("restart")){
+    speak("Restarting your computer");
+    fetch("/ask",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({question:"restart"})});
+    return;
+  }
+
+  if(t.includes("shutdown")){
+    speak("Shutting down your computer");
+    fetch("/ask",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({question:"shutdown"})});
+    return;
+  }
+
+  if(t.includes("lock")){
+    speak("Locking your screen");
+    fetch("/ask",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({question:"lock"})});
+    return;
+  }
+
+  if(t.includes("stop")){
+    listening=false;
+    recognition.stop();
+    speak("Okay, stopping now");
+  }
+}
+
+/* ================= AI ================= */
+async function askAI(text){
+  const res = await fetch("/ask",{
+    method:"POST",
+    headers:{ "Content-Type":"application/json" },
+    body:JSON.stringify({
+      question:text,
+      emotion:currentMode
+    })
+  });
+  const data = await res.json();
+  addChat("ZORO", data.answer);
+  speak(data.answer);
+}
+</script>
+
+</body>
+</html>
